@@ -17,77 +17,234 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ── CSS — Inter font + professional card styling ───────────────────────────────
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+# ══════════════════════════════════════════════════════════════════════════════
+# THEME — fonts, colours, chart template and animations (all in one place)
+# Follows Streamlit's own Light/Dark setting (Settings menu, top-right ⋮)
+# ══════════════════════════════════════════════════════════════════════════════
+import plotly.io as pio
+from string import Template
 
-html, body, [class*="css"], .stMarkdown, .stMetric, button, input {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+THEME_NAME = "midnight" if getattr(st.context.theme, "type", "dark") == "dark" else "daylight"
+
+THEMES = {
+    "midnight": dict(
+        base="dark",
+        head_font="Sora", body_font="DM Sans",
+        bg="#0B1220", surface="#121B2E", surface2="#1A2540",
+        text="#E7ECF5", muted="#8E9BB5", line="#26324D",
+        sidebar="#080E1A", sidebar_text="#C9D2E3",
+        accent="#FF7A59", accent2="#5EC8D8",
+        accent_soft="rgba(255,122,89,0.14)",
+        glow="rgba(255,122,89,0.10)",
+        colorway=["#FF7A59", "#5EC8D8", "#F5C451", "#9B8CFF",
+                  "#5FD3A0", "#F28CB1", "#7FA7FF", "#C9A27E"],
+        seq=["#3A3F66", "#6B4A73", "#A04E66", "#E8684F", "#FFB38A"],
+        bands=["#3B6E8F", "#C9A64A", "#E8804F", "#E0525E"],
+    ),
+    "daylight": dict(
+        base="light",
+        head_font="Manrope", body_font="Inter",
+        bg="#F4F6F9", surface="#FFFFFF", surface2="#EDF1F6",
+        text="#14213D", muted="#5C6B84", line="#E1E6EE",
+        sidebar="#14213D", sidebar_text="#D6DDEA",
+        accent="#0E7C86", accent2="#E4572E",
+        accent_soft="rgba(14,124,134,0.12)",
+        glow="rgba(14,124,134,0.08)",
+        colorway=["#0E7C86", "#E4572E", "#F2A541", "#3D5A80",
+                  "#7DB9B6", "#B5838D", "#6D597A", "#90A955"],
+        seq=["#BFE0E0", "#8CC7C7", "#3FA3A8", "#0E7C86", "#08454B"],
+        bands=["#CFE6E8", "#F7E3A6", "#F5B98A", "#EE9188"],
+    ),
+}
+P = THEMES[THEME_NAME]
+
+# Short names used by the charts further down the file
+ACCENT  = P["accent"]      # main bar / line colour
+ACCENT2 = P["accent2"]     # second series (e.g. "After" bars)
+SEQ     = P["seq"]         # light-to-strong scale for "more = darker" charts
+COL     = P["colorway"]    # one colour per category (industry, stage, ...)
+BANDS   = P["bands"]       # the four severity bands in the U2 histogram
+
+# ── 1. Page CSS: fonts, colours, cards, hover effects, fade-in animation ─────
+CSS = Template("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg: $bg; --surface: $surface; --surface2: $surface2;
+  --text: $text; --muted: $muted; --line: $line;
+  --accent: $accent; --accent2: $accent2; --accent-soft: $accent_soft;
+  --head: '$head_font', system-ui, sans-serif;
+  --body: '$body_font', system-ui, sans-serif;
+  --ease: cubic-bezier(.2, .7, .2, 1);
 }
 
-.block-container { padding-top: 1.5rem !important; padding-bottom: 2rem !important; }
+/* Fonts everywhere (but leave Streamlit's small icons alone) */
+.stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button,
+.stApp span:not([data-testid="stIconMaterial"]), .stApp div[data-testid="stCaptionContainer"],
+[data-testid="stMetric"] div { font-family: var(--body) !important; }
+h1, h2, h3, h4 { font-family: var(--head) !important; color: var(--text) !important;
+                 letter-spacing: -0.02em; }
+h1 { font-weight: 700 !important; }
+h2, h3, h4 { font-weight: 600 !important; }
 
-/* KPI cards */
+/* Background with a soft glow in the top-right corner */
+.stApp { background: radial-gradient(1100px 520px at 85% -10%, $glow, transparent 70%), var(--bg); }
+header[data-testid="stHeader"] { background: transparent; }
+.block-container { padding-top: 2rem !important; padding-bottom: 3rem !important; }
+hr { border-color: var(--line) !important; }
+
+/* ── Fade-and-rise animation as each block appears ── */
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] > div {
+  animation: riseIn .7s var(--ease) both;
+}
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] > div:nth-child(2) { animation-delay: .05s; }
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] > div:nth-child(3) { animation-delay: .10s; }
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] > div:nth-child(4) { animation-delay: .15s; }
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] > div:nth-child(5) { animation-delay: .20s; }
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] > div:nth-child(6) { animation-delay: .25s; }
+[data-testid="stMainBlockContainer"] > div > [data-testid="stVerticalBlock"] > div:nth-child(n+7) { animation-delay: .30s; }
+
+/* ── KPI cards: lift and glow on hover ── */
 div[data-testid="stMetric"] {
-    background: #F8FAFC;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    padding: 1rem 1.2rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 1.1rem 1.3rem;
+  transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .25s;
+}
+div[data-testid="stMetric"]:hover {
+  transform: translateY(-4px); border-color: var(--accent);
+  box-shadow: 0 12px 28px -12px var(--accent);
 }
 div[data-testid="stMetricLabel"] * {
-    font-size: 0.72rem !important;
-    font-weight: 600 !important;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #64748B !important;
+  font-size: 0.72rem !important; font-weight: 600 !important; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--muted) !important;
 }
 div[data-testid="stMetricValue"] {
-    font-size: 1.75rem !important;
-    font-weight: 700 !important;
-    color: #0F172A !important;
+  font-family: var(--head) !important; font-size: 1.9rem !important;
+  font-weight: 700 !important; color: var(--text) !important;
 }
 
-/* Insight box — blue left border */
-.insight-box {
-    background: #EFF6FF;
-    border-left: 4px solid #3B82F6;
-    padding: 14px 18px;
-    border-radius: 0 8px 8px 0;
-    margin: 10px 0 18px 0;
-    font-size: 0.87rem;
-    line-height: 1.65;
-    color: #1E3A5F;
+/* ── Chart cards ── */
+[data-testid="stPlotlyChart"] {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+  padding: 8px 10px; transition: border-color .3s, box-shadow .3s;
+}
+[data-testid="stPlotlyChart"]:hover { border-color: var(--accent); box-shadow: 0 10px 30px -18px var(--accent); }
+[data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+
+/* ── Insight and conclusion callouts ── */
+.insight-box, .conclusion-box {
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent2);
+  padding: 14px 18px; border-radius: 0 12px 12px 0; margin: 12px 0 20px 0;
+  font-family: var(--body); font-size: 0.9rem; line-height: 1.7; color: var(--text);
+  transition: transform .25s var(--ease), border-color .25s;
+}
+.conclusion-box { border-left-color: var(--accent); background: var(--accent-soft); }
+.insight-box:hover, .conclusion-box:hover { transform: translateX(4px); }
+
+/* ── Tabs: coloured underline that slides ── */
+.stTabs [data-baseweb="tab-list"] { gap: 6px; border-bottom: 1px solid var(--line); }
+.stTabs [data-baseweb="tab"] {
+  font-weight: 600; font-size: 0.9rem; padding: 8px 14px; border-radius: 8px 8px 0 0;
+  color: var(--muted); transition: color .2s, background .2s;
+}
+.stTabs [data-baseweb="tab"]:hover { color: var(--text); background: var(--accent-soft); }
+.stTabs [aria-selected="true"] { color: var(--accent) !important; }
+.stTabs [data-baseweb="tab-highlight"] { background: var(--accent) !important; height: 3px; }
+
+/* ── Sidebar: dark panel, navigation as pill buttons ── */
+section[data-testid="stSidebar"] { background: $sidebar !important; border-right: 1px solid var(--line); }
+section[data-testid="stSidebar"] * { color: $sidebar_text !important; }
+section[data-testid="stSidebar"] h2 { font-family: var(--head) !important; color: #FFFFFF !important; }
+section[data-testid="stSidebar"] [role="radiogroup"] { gap: 4px; }
+section[data-testid="stSidebar"] [role="radiogroup"] label {
+  width: 100%; padding: 8px 12px; border-radius: 10px; cursor: pointer;
+  transition: background .2s, transform .2s var(--ease);
+}
+section[data-testid="stSidebar"] [role="radiogroup"] label:hover {
+  background: rgba(255,255,255,0.06); transform: translateX(4px);
+}
+section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) {
+  background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent);
+}
+section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) * {
+  color: #FFFFFF !important; font-weight: 600;
 }
 
-/* Conclusion box — green left border */
-.conclusion-box {
-    background: #F0FDF4;
-    border-left: 4px solid #22C55E;
-    padding: 14px 18px;
-    border-radius: 0 8px 8px 0;
-    margin: 10px 0 18px 0;
-    font-size: 0.87rem;
-    line-height: 1.65;
-    color: #14532D;
+/* Anyone who has asked their computer for less motion gets none */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-
-/* Dark sidebar */
-section[data-testid="stSidebar"] { background-color: #0F172A !important; }
-section[data-testid="stSidebar"] * { color: #E2E8F0 !important; }
-section[data-testid="stSidebar"] .stRadio > label { font-weight: 600; }
-
-h1 { color: #0F172A !important; font-weight: 700 !important; letter-spacing: -0.02em; }
-h2 { color: #0F172A !important; font-weight: 600 !important; }
-h3 { color: #1E293B !important; font-weight: 600 !important; }
-
-.stTabs [data-baseweb="tab"] { font-size: 0.88rem; font-weight: 500; }
 </style>
-""", unsafe_allow_html=True)
+""").substitute(P)
+st.markdown(CSS, unsafe_allow_html=True)
 
-# ── Shared chart defaults ──────────────────────────────────────────────────────
-T   = "plotly_white"            # chart template
-COL = px.colors.qualitative.Set2
+# Watch for the Light/Dark switch in Streamlit's menu and rerun the app so the
+# theme above is picked again (Streamlit doesn't rerun on its own when you switch).
+st.html(f"""
+<script>
+(function () {{
+  const expected = "{P['base']}";
+  if (window.__themeWatch) clearInterval(window.__themeWatch);
+  let lastRerun = 0;
+  window.__themeWatch = setInterval(function () {{
+    const doc = window.parent.document;
+    const rgb = getComputedStyle(doc.body).backgroundColor.match(/[0-9]+/g).map(Number);
+    const isDark = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) < 128;
+    if ((isDark ? "dark" : "light") !== expected && Date.now() - lastRerun > 3000) {{
+      lastRerun = Date.now();
+      const menuBtn = doc.querySelector('[data-testid="stMainMenu"] button');
+      if (menuBtn) {{
+        menuBtn.click();
+        setTimeout(function () {{
+          const rerun = doc.querySelector('[data-testid="stMainMenuItem-rerun"]');
+          if (rerun) rerun.click(); else menuBtn.click();
+        }}, 50);
+      }}
+    }}
+  }}, 400);
+}})();
+</script>
+""", unsafe_allow_javascript=True)
+
+# ── 2. Plotly chart template so every chart matches the page ─────────────────
+pio.templates["layoffs"] = go.layout.Template(layout=dict(
+    font=dict(family=P["body_font"], color=P["text"], size=12),
+    title=dict(font=dict(family=P["head_font"], size=16)),
+    paper_bgcolor="rgba(0,0,0,0)",
+    plot_bgcolor="rgba(0,0,0,0)",
+    colorway=COL,
+    colorscale=dict(sequential=SEQ),
+    xaxis=dict(gridcolor=P["line"], linecolor=P["line"], zerolinecolor=P["line"],
+               tickfont=dict(color=P["muted"]), title=dict(font=dict(color=P["muted"]))),
+    yaxis=dict(gridcolor=P["line"], linecolor=P["line"], zerolinecolor=P["line"],
+               tickfont=dict(color=P["muted"]), title=dict(font=dict(color=P["muted"]))),
+    legend=dict(bgcolor="rgba(0,0,0,0)", font=dict(color=P["muted"])),
+    hoverlabel=dict(bgcolor=P["surface2"], bordercolor=P["accent"],
+                    font=dict(family=P["body_font"], color=P["text"], size=13)),
+    geo=dict(bgcolor="rgba(0,0,0,0)", landcolor=P["surface2"], showocean=True,
+             oceancolor=P["bg"], lakecolor=P["bg"], countrycolor=P["line"],
+             coastlinecolor=P["line"]),
+    # Smoothly animate bars/points to their new size when a slider or filter changes
+    transition=dict(duration=600, easing="cubic-in-out"),
+))
+T = ("plotly_dark" if P["base"] == "dark" else "plotly_white") + "+layoffs"
+pio.templates.default = T
+
+# ── 3. Make every st.plotly_chart use the theme automatically ────────────────
+_original_plotly_chart = st.plotly_chart
+
+def _themed_plotly_chart(fig, *args, **kwargs):
+    fig.update_layout(template=T)
+    kwargs.setdefault("theme", None)                 # use OUR template, not Streamlit's
+    kwargs.setdefault("config", {"displaylogo": False})
+    return _original_plotly_chart(fig, *args, **kwargs)
+
+st.plotly_chart = _themed_plotly_chart
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -230,10 +387,10 @@ def page_overview():
     ]:
         fig.add_vrect(x0=start, x1=end, fillcolor=color, line_width=0,
                       annotation_text=label, annotation_position="top left",
-                      annotation_font_size=11, annotation_font_color="#374151")
+                      annotation_font_size=11, annotation_font_color=P["muted"])
     fig.add_trace(go.Bar(
         x=monthly["YearMonth"], y=monthly["Total"],
-        marker_color="#3B82F6",
+        marker_color=ACCENT,
         hovertemplate="<b>%{x}</b><br>Displaced: %{y:,}<extra></extra>"
     ))
     fig.update_layout(template=T, height=420, xaxis_title=None,
@@ -271,9 +428,10 @@ def page_overview():
     ind_sum = d_tree.groupby("Industry")["Laid_Off"].sum().reset_index()
     ind_sum.columns = ["Industry","Total"]
     fig = px.treemap(ind_sum, path=["Industry"], values="Total",
-                     color="Total", color_continuous_scale="Blues",
+                     color="Total", color_continuous_scale=SEQ,
                      template=T)
     fig.update_traces(textinfo="label+value", textfont_size=12)
+    fig.update_traces(root_color="rgba(0,0,0,0)", marker_line_color=P["surface"], marker_line_width=2)
     fig.update_layout(height=460, coloraxis_showscale=False)
     st.plotly_chart(fig, use_container_width=True)
 
@@ -305,7 +463,7 @@ def page_analysis():
         with col1:
             st.caption("Linear scale")
             fig = px.histogram(d_u1, x="Laid_Off", nbins=60, template=T,
-                               color_discrete_sequence=["#3B82F6"],
+                               color_discrete_sequence=[ACCENT],
                                labels={"Laid_Off":"Employees Laid Off"})
             fig.update_layout(height=280, showlegend=False)
             st.plotly_chart(fig, use_container_width=True)
@@ -316,7 +474,7 @@ def page_analysis():
             d_log = d_u1.copy()
             d_log["log10_LaidOff"] = np.log10(d_log["Laid_Off"])
             fig = px.histogram(d_log, x="log10_LaidOff", nbins=50, template=T,
-                               color_discrete_sequence=["#6366F1"],
+                               color_discrete_sequence=[ACCENT2],
                                labels={"log10_LaidOff":"Employees Laid Off"})
             fig.update_xaxes(
                 tickvals=[1, 2, 3, 4, 5],
@@ -343,17 +501,17 @@ def page_analysis():
             d_u2 = df.dropna(subset=["Percentage"])
             med  = d_u2["Percentage"].median()
             fig  = go.Figure()
-            bands   = [(0,10,"#DBEAFE","< 10% — Calibrated"),
-                       (10,25,"#FEF9C3","10–25% — Moderate"),
-                       (25,50,"#FED7AA","25–50% — Severe"),
-                       (50,100,"#FEE2E2","50–100% — Existential")]
+            bands   = [(0,10,BANDS[0],"< 10% — Calibrated"),
+                       (10,25,BANDS[1],"10–25% — Moderate"),
+                       (25,50,BANDS[2],"25–50% — Severe"),
+                       (50,100,BANDS[3],"50–100% — Existential")]
             for lo, hi, clr, lbl in bands:
                 sub = d_u2[(d_u2["Percentage"] >= lo) & (d_u2["Percentage"] < hi)]
                 fig.add_trace(go.Histogram(
                     x=sub["Percentage"], nbinsx=15, name=lbl,
-                    marker_color=clr, marker_line_color="white", marker_line_width=0.5
+                    marker_color=clr, marker_line_color=P["bg"], marker_line_width=0.5
                 ))
-            fig.add_vline(x=med, line_dash="dash", line_color="#EF4444",
+            fig.add_vline(x=med, line_dash="dash", line_color=ACCENT2,
                           annotation_text=f"Median: {med:.0f}%",
                           annotation_position="top right")
             fig.update_layout(barmode="stack", template=T, height=320,
@@ -369,7 +527,7 @@ def page_analysis():
             s_count.columns = ["Stage","Count"]
             s_count = s_count.sort_values("Count")
             fig = px.bar(s_count, x="Count", y="Stage", orientation="h", template=T,
-                         color="Count", color_continuous_scale="Blues",
+                         color="Count", color_continuous_scale=SEQ,
                          labels={"Count":"Number of Events"})
             # FIX: dynamic height + large left margin so every stage label is visible
             fig.update_layout(height=max(320, 26 * len(s_count)), showlegend=False,
@@ -395,7 +553,7 @@ def page_analysis():
         ind_df = ind_df.sort_values("Count")  # ascending for horizontal bar
 
         fig = px.bar(ind_df, x="Count", y="Industry", orientation="h", template=T,
-                     color="Count", color_continuous_scale="Teal",
+                     color="Count", color_continuous_scale=SEQ,
                      labels={"Count":"Number of Events"})
         # FIX: dynamic height + left margin so labels never disappear
         fig.update_layout(height=max(360, n * 28), showlegend=False,
@@ -465,7 +623,7 @@ def page_analysis():
                              labels={"Money_Raised":"Capital Raised ($M)","Laid_Off":"Laid Off"})
             fig.add_trace(go.Scatter(
                 x=10**xl, y=10**(slope*xl+intercept), mode="lines",
-                line=dict(color="black", dash="dash", width=1.5),
+                line=dict(color=P["text"], dash="dash", width=1.5),
                 name=f"OLS  r = {r:.2f}"
             ))
             fig.update_layout(height=400)
@@ -492,8 +650,8 @@ def page_analysis():
         paired["Change"] = (paired["Size_After"] / paired["Size_Before"] - 1) * 100
         paired = paired.sort_values("Size_Before", ascending=False).head(12)
         fig = go.Figure([
-            go.Bar(name="Before", x=paired["Industry"], y=paired["Size_Before"], marker_color="#3B82F6"),
-            go.Bar(name="After",  x=paired["Industry"], y=paired["Size_After"],  marker_color="#EF4444",
+            go.Bar(name="Before", x=paired["Industry"], y=paired["Size_Before"], marker_color=ACCENT),
+            go.Bar(name="After",  x=paired["Industry"], y=paired["Size_After"],  marker_color=ACCENT2,
                    text=[f"{c:.0f}%" for c in paired["Change"]], textposition="outside"),
         ])
         fig.update_layout(barmode="group", template=T, height=420,
@@ -683,7 +841,7 @@ def page_research():
         d3    = clean_stage(df).dropna(subset=["Laid_Off"])
         abs_s = d3.groupby("Stage")["Laid_Off"].sum().reset_index().sort_values("Laid_Off",ascending=False)
         fig   = px.bar(abs_s, x="Stage", y="Laid_Off", template=T,
-                       color="Laid_Off", color_continuous_scale="Blues",
+                       color="Laid_Off", color_continuous_scale=SEQ,
                        labels={"Laid_Off":"Total Employees Displaced"},
                        text="Laid_Off")
         fig.update_traces(texttemplate="%{text:,}", textposition="outside")
@@ -789,7 +947,7 @@ def page_research():
             d_ab = df.dropna(subset=["Laid_Off"])[df["Country"].isin([ca,cb])]
             ann  = d_ab.groupby(["Year","Country"])["Laid_Off"].sum().reset_index()
             fig  = px.line(ann, x="Year", y="Laid_Off", color="Country", markers=True,
-                           template=T, color_discrete_sequence=["#3B82F6","#EF4444"],
+                           template=T, color_discrete_sequence=[ACCENT,ACCENT2],
                            labels={"Laid_Off":"Employees Displaced"})
             fig.update_layout(height=320)
             st.plotly_chart(fig, use_container_width=True)
@@ -801,7 +959,7 @@ def page_research():
             d_ind  = df[df["Industry"]==ind_sel].dropna(subset=["Laid_Off","Year"])
             yr_ind = d_ind.groupby("Year")["Laid_Off"].sum().reset_index()
             fig    = px.bar(yr_ind, x="Year", y="Laid_Off", template=T,
-                            color_discrete_sequence=["#3B82F6"],
+                            color_discrete_sequence=[ACCENT],
                             labels={"Laid_Off":"Employees Displaced"})
             fig.update_layout(height=320)
             fig.update_xaxes(dtick=1, tickformat="d")
@@ -857,9 +1015,7 @@ def page_global():
         )
         fig.update_layout(
             height=560,
-            geo=dict(showframe=False, showcoastlines=True, coastlinecolor="#CBD5E1",
-                     showland=True, landcolor="#F8FAFC",
-                     showocean=True, oceancolor="#EFF6FF")
+            geo=dict(showframe=False, showcoastlines=True, showland=True, showocean=True)
         )
         st.plotly_chart(fig, use_container_width=True)
         st.caption(f"Showing {len(d_map):,} events for {yr[0]}–{yr[1]}")
@@ -869,7 +1025,7 @@ def page_global():
         ctry.columns = ["Country","Displaced"]
         ctry = ctry.sort_values("Displaced")
         fig2 = px.bar(ctry, x="Displaced", y="Country", orientation="h", template=T,
-                      color="Displaced", color_continuous_scale="Blues",
+                      color="Displaced", color_continuous_scale=SEQ,
                       labels={"Displaced":"Total Displaced"})
         fig2.update_layout(height=360, coloraxis_showscale=False, margin=dict(l=140))
         st.plotly_chart(fig2, use_container_width=True)
@@ -906,7 +1062,7 @@ def page_global():
             st.markdown("**Annual Layoff Trend**")
             yr_c = d_c.dropna(subset=["Laid_Off","Year"]).groupby("Year")["Laid_Off"].sum().reset_index()
             fig  = px.bar(yr_c, x="Year", y="Laid_Off", template=T,
-                          color_discrete_sequence=["#3B82F6"],
+                          color_discrete_sequence=[ACCENT],
                           labels={"Laid_Off":"Employees Displaced"})
             fig.update_layout(height=300)
             st.plotly_chart(fig, use_container_width=True)
@@ -947,7 +1103,7 @@ def page_global():
             sc = d_stage["Stage"].value_counts().reset_index()
             sc.columns = ["Stage","Events"]
             fig = px.bar(sc, x="Stage", y="Events", template=T,
-                         color="Events", color_continuous_scale="Purples",
+                         color="Events", color_continuous_scale=SEQ,
                          labels={"Events":"Number of Events"})
             fig.update_layout(height=280, coloraxis_showscale=False)
             st.plotly_chart(fig, use_container_width=True)
@@ -998,7 +1154,7 @@ def page_company():
             lb3 = lb3.rename(columns={"Rounds": "Layoff Rounds"})
             lb3 = lb3.sort_values("Layoff Rounds")
             fig = px.bar(lb3, x="Layoff Rounds", y="Company", orientation="h",
-                         color="Layoff Rounds", color_continuous_scale="Purples", template=T)
+                         color="Layoff Rounds", color_continuous_scale=SEQ, template=T)
             fig.update_layout(height=460, coloraxis_showscale=False, margin=dict(l=140))
             st.plotly_chart(fig, use_container_width=True)
         return
@@ -1072,8 +1228,8 @@ def page_company():
         st.markdown("**Headcount Before vs After Each Round**")
         d_sz["Date_str"] = d_sz["Date_layoffs"].dt.strftime("%b %Y")
         fig = go.Figure([
-            go.Bar(name="Before", x=d_sz["Date_str"], y=d_sz["Size_Before"], marker_color="#3B82F6"),
-            go.Bar(name="After",  x=d_sz["Date_str"], y=d_sz["Size_After"],  marker_color="#EF4444"),
+            go.Bar(name="Before", x=d_sz["Date_str"], y=d_sz["Size_Before"], marker_color=ACCENT),
+            go.Bar(name="After",  x=d_sz["Date_str"], y=d_sz["Size_After"],  marker_color=ACCENT2),
         ])
         fig.update_layout(barmode="group", template=T, height=300,
                           xaxis_title="Round", yaxis_title="Headcount",
@@ -1102,7 +1258,7 @@ def page_company():
                 })
                 fig = px.bar(comp, x="Entity", y="Value", template=T,
                              color="Entity",
-                             color_discrete_sequence=["#3B82F6","#94A3B8"],
+                             color_discrete_sequence=[ACCENT,P["muted"]],
                              labels={"Value":"Avg % Workforce Cut"},
                              text="Value")
                 fig.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
@@ -1120,7 +1276,7 @@ def page_company():
                 })
                 fig = px.bar(comp2, x="Entity", y="Value", template=T,
                              color="Entity",
-                             color_discrete_sequence=["#EF4444","#94A3B8"],
+                             color_discrete_sequence=[ACCENT2,P["muted"]],
                              labels={"Value":"Avg Employees per Event"},
                              text="Value")
                 fig.update_traces(texttemplate="%{text:,.0f}", textposition="outside")
@@ -1140,7 +1296,7 @@ def page_company():
         others.columns = ["Company","Total Displaced"]
         others = others.sort_values("Total Displaced")
         fig = px.bar(others, x="Total Displaced", y="Company", orientation="h",
-                     template=T, color="Total Displaced", color_continuous_scale="Blues")
+                     template=T, color="Total Displaced", color_continuous_scale=SEQ)
         fig.update_layout(height=300, coloraxis_showscale=False, margin=dict(l=140))
         st.plotly_chart(fig, use_container_width=True)
 
