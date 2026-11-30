@@ -1,6 +1,6 @@
 # Tech Layoffs 2020–2025: Visual Analysis Dashboard
 
-An interactive Streamlit dashboard analysing corporate layoff events across the global technology sector from March 2020 to early 2025. Built as the interactive component of an academic Data Visualisation project.
+An interactive Streamlit dashboard analysing corporate layoff events across the global technology sector from March 2020 to early 2025. Built as component 2 for visualisation course @CMI
 
 ---
 
@@ -8,8 +8,8 @@ An interactive Streamlit dashboard analysing corporate layoff events across the 
 
 This project visualises **2,412 layoff events** affecting **746,809 workers** across the technology industry over five years, covering four distinct macroeconomic phases:
 
-- **COVID Shock** (2020) — pandemic-driven uncertainty
-- **ZIRP Calm** (2021) — zero-interest-rate suppression of layoffs
+- **COVID** (2020) — pandemic-driven uncertainty
+- **ZIRP** (2021) — zero-interest-rate suppression of layoffs
 - **Rate-Hike Reckoning** (2022–23) — Federal Reserve tightening triggers mass corrections
 - **AI Restructuring** (2024–25) — automation-driven workforce realignment
 
@@ -84,4 +84,4 @@ This project visualises **2,412 layoff events** affecting **746,809 workers** ac
 
 ---
 
-*Academic project — Data Visualisation, Semester 1*
+*Data Visualisation, Semester 1*
