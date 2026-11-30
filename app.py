@@ -29,20 +29,20 @@ html, body, [class*="css"], .stMarkdown, .stMetric, button, input {
 .block-container { padding-top: 1.5rem !important; padding-bottom: 2rem !important; }
 
 /* KPI cards */
-div[data-testid="metric-container"] {
+div[data-testid="stMetric"] {
     background: #F8FAFC;
     border: 1px solid #E2E8F0;
     border-radius: 10px;
     padding: 1rem 1.2rem;
 }
-div[data-testid="metric-container"] [data-testid="metric-label"] {
+div[data-testid="stMetricLabel"] * {
     font-size: 0.72rem !important;
     font-weight: 600 !important;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: #64748B !important;
 }
-div[data-testid="metric-container"] [data-testid="metric-value"] {
+div[data-testid="stMetricValue"] {
     font-size: 1.75rem !important;
     font-weight: 700 !important;
     color: #0F172A !important;
@@ -131,6 +131,20 @@ def conclusion(text):
     st.markdown(f'<div class="conclusion-box"><strong>Conclusion:</strong> {text}</div>',
                 unsafe_allow_html=True)
 
+def company_totals(data):
+    """One row per company: total displaced, layoff rounds, avg % cut, main industry."""
+    main_ind = (data.dropna(subset=["Industry"])
+                .groupby("Company")["Industry"]
+                .agg(lambda s: s.value_counts().index[0]))
+    out = data.groupby("Company").agg(
+        Total_Displaced=("Laid_Off", "sum"),
+        Rounds=("Company", "size"),
+        Avg_Pct=("Percentage", "mean"),
+    )
+    out["Industry"] = main_ind
+    out["Industry"] = out["Industry"].fillna("Unknown")
+    return out.reset_index()
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # SIDEBAR
@@ -145,7 +159,7 @@ page = st.sidebar.radio(
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("**Global Filters**")
-st.sidebar.caption("Applied to all pages except Overview.")
+st.sidebar.caption("Applied to Data Analysis, Research Insights, and Global View.")
 
 year_range = st.sidebar.slider("Year range", 2020, 2025, (2020, 2025))
 
@@ -174,7 +188,7 @@ st.sidebar.markdown(f"\nShowing **{len(df):,}** of {len(df_full):,} events")
 def page_overview():
     st.title("Technology Sector Workforce Retrenchment, 2020–2025")
     st.markdown(
-        "A data-driven analysis of **2,412 corporate layoff events** across 50+ countries, "
+        f"A data-driven analysis of **{len(df_full):,} corporate layoff events** across {df_full['Country'].nunique()} countries, "
         "20+ industries, and all stages of the venture-capital life cycle."
     )
     st.markdown("---")
@@ -186,8 +200,10 @@ def page_overview():
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric("Total Events",        f"{len(df_full):,}")
     c2.metric("Workers Displaced",   f"{int(base['Laid_Off'].sum()):,}")
-    c3.metric("Peak Year",           str(int(yr.idxmax())), f"{int(yr.max()):,} displaced")
-    c4.metric("Quietest Year",       str(int(yr.idxmin())), f"{int(yr.min()):,} displaced")
+    c3.metric("Peak Year",           str(int(yr.idxmax())), f"{int(yr.max()):,} displaced",
+              delta_color="off", delta_arrow="off")
+    c4.metric("Quietest Year",       str(int(yr.idxmin())), f"{int(yr.min()):,} displaced",
+              delta_color="off", delta_arrow="off")
     c5.metric("Countries Affected",  f"{df_full['Country'].nunique()}")
 
     st.markdown("---")
@@ -355,9 +371,9 @@ def page_analysis():
             fig = px.bar(s_count, x="Count", y="Stage", orientation="h", template=T,
                          color="Count", color_continuous_scale="Blues",
                          labels={"Count":"Number of Events"})
-            # FIX: large left margin so stage names are not cut off
-            fig.update_layout(height=320, showlegend=False, coloraxis_showscale=False,
-                              margin=dict(l=140))
+            # FIX: dynamic height + large left margin so every stage label is visible
+            fig.update_layout(height=max(320, 26 * len(s_count)), showlegend=False,
+                              coloraxis_showscale=False, margin=dict(l=140))
             st.plotly_chart(fig, use_container_width=True)
 
         insight(
@@ -453,6 +469,7 @@ def page_analysis():
                 name=f"OLS  r = {r:.2f}"
             ))
             fig.update_layout(height=400)
+            fig.update_xaxes(dtick=1); fig.update_yaxes(dtick=1)
             st.plotly_chart(fig, use_container_width=True)
             st.caption(f"Pearson r = {r:.3f} (log-log)  |  p < 0.001")
 
@@ -468,21 +485,27 @@ def page_analysis():
 
         # B4 — Company size before/after
         st.markdown("**B4 — Median Company Headcount Before vs After Layoffs**")
-        d_b4 = clean_industry(df).dropna(subset=["Size_Before","Size_After"])
-        paired = d_b4.groupby("Industry")[["Size_Before","Size_After"]].median().reset_index()
+        d_b4 = clean_industry(df).dropna(subset=["Size_Before", "Size_After"])
+        enough = d_b4["Industry"].value_counts()
+        d_b4 = d_b4[d_b4["Industry"].isin(enough[enough >= 10].index)]
+        paired = d_b4.groupby("Industry")[["Size_Before", "Size_After"]].median().reset_index()
+        paired["Change"] = (paired["Size_After"] / paired["Size_Before"] - 1) * 100
         paired = paired.sort_values("Size_Before", ascending=False).head(12)
         fig = go.Figure([
             go.Bar(name="Before", x=paired["Industry"], y=paired["Size_Before"], marker_color="#3B82F6"),
-            go.Bar(name="After",  x=paired["Industry"], y=paired["Size_After"],  marker_color="#EF4444"),
+            go.Bar(name="After",  x=paired["Industry"], y=paired["Size_After"],  marker_color="#EF4444",
+                   text=[f"{c:.0f}%" for c in paired["Change"]], textposition="outside"),
         ])
-        fig.update_layout(barmode="group", template=T, height=380,
-                          yaxis_title="Median Headcount", xaxis_tickangle=-30,
+        fig.update_layout(barmode="group", template=T, height=420,
+                          yaxis_title="Median Headcount (log scale)", xaxis_tickangle=-30,
                           legend=dict(orientation="h", y=1.08))
+        fig.update_yaxes(type="log", dtick=1)
         st.plotly_chart(fig, use_container_width=True)
+        st.caption("Industries with at least 10 companies reporting both sizes. Label = median % change in headcount.")
         insight(
-            "Transportation and Consumer exhibit the widest absolute gaps — massive scale-ups in ride-sharing "
-            "and e-commerce during the pandemic, followed by equally sharp corrections. "
-            "Healthcare and HR show smaller deltas but proportionally similar reductions."
+            "Hardware firms are by far the largest (median 20,000 staff) but shrink only about 15%. "
+            "Software Development shows the deepest proportional contraction (median about 75%), "
+            "while most other industries cluster between 10% and 25%."
         )
 
     # ══ MULTIVARIATE ══════════════════════════════════════════════════════════
@@ -503,72 +526,73 @@ def page_analysis():
         fig.update_layout(height=460)
         st.plotly_chart(fig, use_container_width=True)
         insight(
-            "Distinct sector-timing signatures: Consumer peaks in 2025 (AI restructuring at Amazon); "
-            "Transportation spikes in 2020 (COVID) then again 2023–25 (Tesla, AV pivots); "
-            "Finance shows sustained elevation 2022–25 (FinTech valuation correction); "
-            "Crypto concentrates uniquely in 2022–23 (crypto winter). "
+            "Distinct sector-timing signatures: Transportation spikes earliest in 2020 (COVID mobility shock) "
+            "and again in 2022–23; Consumer and Retail peak in 2022–23 (post-pandemic demand correction); "
+            "Finance shows sustained elevation across 2022–24; and E-commerce, Software Development, Hardware, "
+            "and IT Services surge sharply in 2024–25 (AI and enterprise restructuring). "
             "The 2021 column is universally sparse — the unmistakable footprint of ZIRP suppression."
         )
 
         st.markdown("---")
-        col1, col2 = st.columns(2)
 
-        with col1:
-            # M2 — Bubble chart
-            st.markdown("**M2 — Bubble Chart — 4 Dimensions Simultaneously**")
-            st.caption("X = capital raised | Y = laid off | Bubble size = company size | Colour = industry")
-            d_m2 = clean_industry(df).dropna(subset=["Money_Raised","Laid_Off","Size_Before"])
-            d_m2 = d_m2[(d_m2["Money_Raised"] > 0) & (d_m2["Laid_Off"] > 0)]
-            ti   = d_m2.groupby("Industry")["Laid_Off"].sum().nlargest(10).index
-            d_m2 = d_m2[d_m2["Industry"].isin(ti)]
-            fig  = px.scatter(d_m2, x="Money_Raised", y="Laid_Off",
-                              size="Size_Before", color="Industry",
-                              hover_name="Company",
-                              hover_data={"Stage":True,"Percentage":True,"Year":True,
-                                          "Money_Raised":False,"Laid_Off":False,"Size_Before":False},
-                              log_x=True, log_y=True, size_max=35, template=T,
-                              color_discrete_sequence=COL,
-                              labels={"Money_Raised":"Capital ($M)","Laid_Off":"Laid Off"})
-            fig.update_layout(height=430)
-            st.plotly_chart(fig, use_container_width=True)
+        # M2 — Bubble chart (full width)
+        st.markdown("**M2 — Bubble Chart — 4 Dimensions Simultaneously**")
+        st.caption("X = capital raised | Y = laid off | Bubble size = company size | Colour = industry")
+        d_m2 = clean_industry(df).dropna(subset=["Money_Raised","Laid_Off","Size_Before"])
+        d_m2 = d_m2[(d_m2["Money_Raised"] > 0) & (d_m2["Laid_Off"] > 0)]
+        ti   = d_m2.groupby("Industry")["Laid_Off"].sum().nlargest(10).index
+        d_m2 = d_m2[d_m2["Industry"].isin(ti)]
+        fig  = px.scatter(d_m2, x="Money_Raised", y="Laid_Off",
+                          size="Size_Before", color="Industry",
+                          hover_name="Company",
+                          hover_data={"Stage":True,"Percentage":True,"Year":True,
+                                      "Money_Raised":False,"Laid_Off":False,"Size_Before":False},
+                          log_x=True, log_y=True, size_max=35, template=T,
+                          color_discrete_sequence=COL,
+                          labels={"Money_Raised":"Capital ($M)","Laid_Off":"Laid Off"})
+        fig.update_layout(height=440)
+        fig.update_xaxes(dtick=1); fig.update_yaxes(dtick=1)
+        st.plotly_chart(fig, use_container_width=True)
 
-        with col2:
-            # M3 — Parallel coordinates
-            st.markdown("**M3 — Parallel Coordinates — 5 Dimensions**")
-            st.caption("Each line = one company. Drag on any axis to filter. Colour = % workforce cut.")
-            stage_map = {"Seed":1,"Series A":2,"Series B":3,"Series C":4,
-                         "Series D":5,"Series E":6,"Series F":7,
-                         "Private Equity":8,"Post-IPO":9}
-            d_m3 = clean_stage(clean_industry(df)).dropna(
-                subset=["Money_Raised","Laid_Off","Percentage","Size_Before"])
-            d_m3 = d_m3[(d_m3["Money_Raised"]>0)&(d_m3["Laid_Off"]>0)&(d_m3["Size_Before"]>0)]
-            d_m3 = d_m3[d_m3["Stage"].isin(stage_map)].copy()
-            d_m3["Stage_num"] = d_m3["Stage"].map(stage_map)
+        st.markdown("---")
 
-            fig = go.Figure(go.Parcoords(
-                line=dict(color=d_m3["Percentage"], colorscale="RdYlGn_r",
-                          showscale=True, cmin=0, cmax=100,
-                          colorbar=dict(title="% Cut", len=0.7)),
-                dimensions=[
-                    dict(label="Stage", values=d_m3["Stage_num"],
-                         tickvals=list(stage_map.values()),
-                         ticktext=list(stage_map.keys())),
-                    dict(label="Funds ($M)", values=np.log10(d_m3["Money_Raised"]+1),
-                         tickvals=[1,2,3,4,5], ticktext=["10","100","1K","10K","100K"]),
-                    dict(label="Laid Off",   values=np.log10(d_m3["Laid_Off"]+1),
-                         tickvals=[1,2,3,4],  ticktext=["10","100","1K","10K"]),
-                    dict(label="Co. Size",   values=np.log10(d_m3["Size_Before"]+1),
-                         tickvals=[1,2,3,4,5],ticktext=["10","100","1K","10K","100K"]),
-                    dict(label="% Cut",      values=d_m3["Percentage"], range=[0,100]),
-                ]
-            ))
-            fig.update_layout(height=430, template=T)
-            st.plotly_chart(fig, use_container_width=True)
+        # M3 — Parallel coordinates (full width for readable axis labels)
+        st.markdown("**M3 — Parallel Coordinates — 5 Dimensions**")
+        st.caption("Each line = one company. Drag on any axis to filter. Colour = % workforce cut.")
+        stage_map = {"Seed":1,"Series A":2,"Series B":3,"Series C":4,
+                     "Series D":5,"Series E":6,"Series F":7,
+                     "Private Equity":8,"Post-IPO":9}
+        d_m3 = clean_stage(clean_industry(df)).dropna(
+            subset=["Money_Raised","Laid_Off","Percentage","Size_Before"])
+        d_m3 = d_m3[(d_m3["Money_Raised"]>0)&(d_m3["Laid_Off"]>0)&(d_m3["Size_Before"]>0)]
+        d_m3 = d_m3[d_m3["Stage"].isin(stage_map)].copy()
+        d_m3["Stage_num"] = d_m3["Stage"].map(stage_map)
+
+        fig = go.Figure(go.Parcoords(
+            line=dict(color=d_m3["Percentage"], colorscale="RdYlGn_r",
+                      showscale=True, cmin=0, cmax=100,
+                      colorbar=dict(title="% Cut", len=0.7)),
+            dimensions=[
+                dict(label="Stage", values=d_m3["Stage_num"],
+                     tickvals=list(stage_map.values()),
+                     ticktext=list(stage_map.keys())),
+                dict(label="Funds ($M)", values=np.log10(d_m3["Money_Raised"]+1),
+                     tickvals=[1,2,3,4,5], ticktext=["10","100","1K","10K","100K"]),
+                dict(label="Laid Off",   values=np.log10(d_m3["Laid_Off"]+1),
+                     tickvals=[1,2,3,4],  ticktext=["10","100","1K","10K"]),
+                dict(label="Co. Size",   values=np.log10(d_m3["Size_Before"]+1),
+                     tickvals=[1,2,3,4,5],ticktext=["10","100","1K","10K","100K"]),
+                dict(label="% Cut",      values=d_m3["Percentage"], range=[0,100]),
+            ]
+        ))
+        fig.update_layout(height=460, template=T, margin=dict(l=70, r=60, t=70, b=30),
+                          font=dict(size=12))
+        st.plotly_chart(fig, use_container_width=True)
 
         insight(
-            "<b>Bubble chart (left):</b> Consumer and Transportation cluster upper-right (high capital, high absolute layoffs). "
+            "<b>Bubble chart (M2):</b> Consumer and Transportation cluster upper-right (high capital, high absolute layoffs). "
             "Small lower-left bubbles = early-stage, percentage-intense events. Hover any bubble for company details. "
-            "<b>Parallel coordinates (right):</b> Drag on any axis to filter the visible companies. "
+            "<b>Parallel coordinates (M3):</b> Drag on any axis to filter the visible companies. "
             "Red lines (high % cut) originate at Seed/Series A; blue lines (low % cut) extend far on the Laid-Off axis — "
             "the volume-vs-intensity paradox made visible in one chart."
         )
@@ -588,7 +612,7 @@ def page_analysis():
             ("Mean % workforce cut",                f"{df.dropna(subset=['Percentage'])['Percentage'].mean():.1f}%"),
             ("Complete shutdowns (100%)",           f"{(df['Percentage']==100).sum()} events"),
             ("USA share of total displaced",
-             f"{df_full[df_full['Country']=='United States']['Laid_Off'].sum() / df_full['Laid_Off'].sum() * 100:.1f}%"),
+             f"{df_full[df_full['Country']=='USA']['Laid_Off'].sum() / df_full['Laid_Off'].sum() * 100:.1f}%"),
         ]
         st.dataframe(pd.DataFrame(rows, columns=["Metric","Value"]),
                      use_container_width=True, hide_index=True)
@@ -780,11 +804,12 @@ def page_research():
                             color_discrete_sequence=["#3B82F6"],
                             labels={"Laid_Off":"Employees Displaced"})
             fig.update_layout(height=320)
+            fig.update_xaxes(dtick=1, tickformat="d")
             st.plotly_chart(fig, use_container_width=True)
 
         # USA metric
         usa_lo = df_full.dropna(subset=["Laid_Off"])
-        usa_n  = usa_lo[usa_lo["Country"]=="United States"]["Laid_Off"].sum()
+        usa_n  = usa_lo[usa_lo["Country"]=="USA"]["Laid_Off"].sum()
         wld_n  = usa_lo["Laid_Off"].sum()
         st.metric("USA share of global displaced", f"{usa_n/wld_n*100:.1f}%",
                   f"{usa_n:,.0f} of {wld_n:,.0f} workers")
@@ -806,7 +831,7 @@ def page_research():
 # ══════════════════════════════════════════════════════════════════════════════
 def page_global():
     st.title("Global View")
-    st.markdown("Geographic distribution of tech layoffs across 50+ countries.")
+    st.markdown(f"Geographic distribution of tech layoffs across {df_full['Country'].nunique()} countries.")
     st.markdown("---")
 
     tab1, tab2 = st.tabs(["Interactive Map", "Country Deep-Dive"])
@@ -891,19 +916,21 @@ def page_global():
             ind_c = clean_industry(d_c).dropna(subset=["Laid_Off"])
             ind_c = ind_c.groupby("Industry")["Laid_Off"].sum().reset_index()
             ind_c.columns = ["Industry","Displaced"]
+            ind_c = ind_c.sort_values("Displaced", ascending=False)
+            if len(ind_c) > 8:
+                rest  = pd.DataFrame({"Industry": ["All others"],
+                                      "Displaced": [ind_c["Displaced"].iloc[8:].sum()]})
+                ind_c = pd.concat([ind_c.head(8), rest], ignore_index=True)
             fig = px.pie(ind_c, names="Industry", values="Displaced",
                          template=T, color_discrete_sequence=COL, hole=0.3)
-            fig.update_traces(textinfo="percent+label", textfont_size=10)
+            fig.update_traces(textinfo="percent+label", textposition="inside", textfont_size=11)
             fig.update_layout(height=300, showlegend=False)
             st.plotly_chart(fig, use_container_width=True)
 
         st.markdown("**Top Companies in this Country**")
-        top_cos = (
-            d_c_full.dropna(subset=["Laid_Off"])
-            .groupby(["Company","Industry"])["Laid_Off"].sum()
-            .nlargest(10).reset_index()
-        )
-        top_cos.columns = ["Company","Industry","Total Displaced"]
+        top_cos = company_totals(d_c_full.dropna(subset=["Laid_Off"])).nlargest(10, "Total_Displaced")
+        top_cos = top_cos[["Company", "Industry", "Total_Displaced"]]
+        top_cos.columns = ["Company", "Industry", "Total Displaced"]
 
         # Visualise top companies as bar chart
         tc = top_cos.copy()
@@ -911,6 +938,7 @@ def page_global():
         fig = px.bar(tc, x="Total Displaced", y="Company", orientation="h", template=T,
                      color="Industry", color_discrete_sequence=COL)
         fig.update_layout(height=max(300, len(tc)*35), margin=dict(l=160), showlegend=True)
+        fig.update_yaxes(categoryorder="total ascending")
         st.plotly_chart(fig, use_container_width=True)
 
         st.markdown("**Funding Stage Mix**")
@@ -945,21 +973,20 @@ def page_company():
         t1, t2, t3 = st.tabs(["Most Displaced", "Highest % Cut", "Most Rounds"])
 
         with t1:
-            lb = (df_full.dropna(subset=["Laid_Off"])
-                  .groupby(["Company","Industry"])["Laid_Off"].sum()
-                  .nlargest(15).reset_index())
-            lb.columns = ["Company","Industry","Total Displaced"]
+            lb = company_totals(df_full).nlargest(15, "Total_Displaced")
+            lb = lb.rename(columns={"Total_Displaced": "Total Displaced"})
             lb_s = lb.sort_values("Total Displaced")
             fig  = px.bar(lb_s, x="Total Displaced", y="Company", orientation="h",
                           color="Industry", template=T, color_discrete_sequence=COL)
             fig.update_layout(height=460, margin=dict(l=140))
+            fig.update_yaxes(categoryorder="total ascending")
             st.plotly_chart(fig, use_container_width=True)
 
         with t2:
             d2  = df_full.dropna(subset=["Percentage"])
             d2  = d2[d2["Percentage"] < 100]  # exclude full shutdowns
-            lb2 = d2.groupby(["Company","Industry"])["Percentage"].mean().nlargest(15).reset_index()
-            lb2.columns = ["Company","Industry","Avg % Cut"]
+            lb2 = company_totals(d2).nlargest(15, "Avg_Pct")
+            lb2 = lb2.rename(columns={"Avg_Pct": "Avg % Cut"})
             lb2 = lb2.sort_values("Avg % Cut")
             fig = px.bar(lb2, x="Avg % Cut", y="Company", orientation="h",
                          color="Avg % Cut", color_continuous_scale="Reds", template=T)
@@ -967,8 +994,8 @@ def page_company():
             st.plotly_chart(fig, use_container_width=True)
 
         with t3:
-            lb3 = df_full.groupby(["Company","Industry"]).size().nlargest(15).reset_index()
-            lb3.columns = ["Company","Industry","Layoff Rounds"]
+            lb3 = company_totals(df_full).nlargest(15, "Rounds")
+            lb3 = lb3.rename(columns={"Rounds": "Layoff Rounds"})
             lb3 = lb3.sort_values("Layoff Rounds")
             fig = px.bar(lb3, x="Layoff Rounds", y="Company", orientation="h",
                          color="Layoff Rounds", color_continuous_scale="Purples", template=T)
@@ -1122,13 +1149,15 @@ def page_company():
     st.markdown("**Full Event History**")
     show = [c for c in ["Date_layoffs","Laid_Off","Percentage","Stage","Money_Raised",
                          "Size_Before","Size_After","Country"] if c in cdata.columns]
+    tbl = cdata[show].copy()
+    tbl["Date_layoffs"] = tbl["Date_layoffs"].dt.strftime("%d %b %Y")
     st.dataframe(
-        cdata[show].rename(columns={
+        tbl.rename(columns={
             "Date_layoffs":"Date","Laid_Off":"Laid Off",
             "Percentage":"% Cut","Money_Raised":"Funds ($M)",
             "Size_Before":"Size Before","Size_After":"Size After"
-        }).reset_index(drop=True),
-        use_container_width=True
+        }),
+        use_container_width=True, hide_index=True
     )
 
 
