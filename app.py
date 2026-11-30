@@ -24,7 +24,11 @@ st.set_page_config(
 import plotly.io as pio
 from string import Template
 
-THEME_NAME = "midnight" if getattr(st.context.theme, "type", "dark") == "dark" else "daylight"
+# Which mode is the page in? The hidden "theme_sync" box (filled in by the
+# small script further down) is the most up-to-date answer; on the very first
+# load it is empty, so we ask Streamlit instead.
+_mode = st.session_state.get("theme_sync") or getattr(st.context.theme, "type", None) or "dark"
+THEME_NAME = "midnight" if _mode == "dark" else "daylight"
 
 THEMES = {
     "midnight": dict(
@@ -183,29 +187,34 @@ section[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) * 
 """).substitute(P)
 st.markdown(CSS, unsafe_allow_html=True)
 
-# Watch for the Light/Dark switch in Streamlit's menu and rerun the app so the
-# theme above is picked again (Streamlit doesn't rerun on its own when you switch).
+# ── Theme switch watcher ─────────────────────────────────────────────────────
+# Streamlit doesn't rerun your code when you flip Light/Dark in the ⋮ menu.
+# This hidden text box + small script fix that: the script checks twice a
+# second whether the page background is dark or light, and if that no longer
+# matches the theme Python picked, it types "dark" or "light" into the hidden
+# box. Changing a widget always makes Streamlit rerun, and the line near the
+# top of the theme block reads the box to pick Midnight or Daylight.
+st.markdown("<style>.st-key-theme_sync{display:none !important}</style>", unsafe_allow_html=True)
+st.text_input("theme sync", key="theme_sync", label_visibility="collapsed")
 st.html(f"""
 <script>
 (function () {{
   const expected = "{P['base']}";
   if (window.__themeWatch) clearInterval(window.__themeWatch);
-  let lastRerun = 0;
+  let lastSent = 0;
   window.__themeWatch = setInterval(function () {{
     const doc = window.parent.document;
     const rgb = getComputedStyle(doc.body).backgroundColor.match(/[0-9]+/g).map(Number);
-    const isDark = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) < 128;
-    if ((isDark ? "dark" : "light") !== expected && Date.now() - lastRerun > 3000) {{
-      lastRerun = Date.now();
-      const menuBtn = doc.querySelector('[data-testid="stMainMenu"] button');
-      if (menuBtn) {{
-        menuBtn.click();
-        setTimeout(function () {{
-          const rerun = doc.querySelector('[data-testid="stMainMenuItem-rerun"]');
-          if (rerun) rerun.click(); else menuBtn.click();
-        }}, 50);
-      }}
-    }}
+    const mode = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) < 128 ? "dark" : "light";
+    if (mode === expected || Date.now() - lastSent < 1500) return;
+    const box = doc.querySelector(".st-key-theme_sync input");
+    if (!box) return;
+    lastSent = Date.now();
+    // Type the new mode into the hidden box the way a person would, then press Enter
+    const setValue = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setValue.call(box, mode);
+    box.dispatchEvent(new Event("input", {{ bubbles: true }}));
+    box.dispatchEvent(new KeyboardEvent("keydown", {{ key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }}));
   }}, 400);
 }})();
 </script>
@@ -281,11 +290,23 @@ def clean_industry(df):
     return df[df["Industry"].isin(valid_industries)].dropna(subset=["Industry"])
 
 # ── Helper: render styled callout boxes ───────────────────────────────────────
-def insight(text):
-    st.markdown(f'<div class="insight-box">{text}</div>', unsafe_allow_html=True)
+def _filter_note(live):
+    """A small italic note under a written explanation when the sidebar filters
+    are switched on, because the text was written for the full dataset."""
+    filters_on = (tuple(year_range) != (2020, 2025)) or bool(sel_ind) or bool(sel_stages)
+    page_uses_filters = page in ("Data Analysis", "Research Insights", "Global View")
+    if live or not (filters_on and page_uses_filters):
+        return ""
+    return ('<div style="margin-top:8px;font-size:0.8rem;font-style:italic;opacity:0.75">'
+            'This explanation describes the full dataset. Your sidebar filters are on, '
+            'so the chart above may show a different pattern.</div>')
 
-def conclusion(text):
-    st.markdown(f'<div class="conclusion-box"><strong>Conclusion:</strong> {text}</div>',
+def insight(text, live=False):
+    # live=True means the text is worked out from the filtered data, so no note is needed
+    st.markdown(f'<div class="insight-box">{text}{_filter_note(live)}</div>', unsafe_allow_html=True)
+
+def conclusion(text, live=False):
+    st.markdown(f'<div class="conclusion-box"><strong>Conclusion:</strong> {text}{_filter_note(live)}</div>',
                 unsafe_allow_html=True)
 
 def company_totals(data):
@@ -346,7 +367,7 @@ def page_overview():
     st.title("Technology Sector Workforce Retrenchment, 2020–2025")
     st.markdown(
         f"A data-driven analysis of **{len(df_full):,} corporate layoff events** across {df_full['Country'].nunique()} countries, "
-        "20+ industries, and all stages of the venture-capital life cycle."
+        f"{len(valid_industries)} industries, and all stages of the venture-capital life cycle."
     )
     st.markdown("---")
 
@@ -431,7 +452,8 @@ def page_overview():
                      color="Total", color_continuous_scale=SEQ,
                      template=T)
     fig.update_traces(textinfo="label+value", textfont_size=12)
-    fig.update_traces(root_color="rgba(0,0,0,0)", marker_line_color=P["surface"], marker_line_width=2)
+    fig.update_traces(root_color="rgba(0,0,0,0)", marker_line_color=P["surface"], marker_line_width=2,
+                      pathbar_visible=False, marker_pad=dict(t=0, l=0, r=0, b=0))
     fig.update_layout(height=460, coloraxis_showscale=False)
     st.plotly_chart(fig, use_container_width=True)
 
@@ -649,22 +671,34 @@ def page_analysis():
         paired = d_b4.groupby("Industry")[["Size_Before", "Size_After"]].median().reset_index()
         paired["Change"] = (paired["Size_After"] / paired["Size_Before"] - 1) * 100
         paired = paired.sort_values("Size_Before", ascending=False).head(12)
-        fig = go.Figure([
-            go.Bar(name="Before", x=paired["Industry"], y=paired["Size_Before"], marker_color=ACCENT),
-            go.Bar(name="After",  x=paired["Industry"], y=paired["Size_After"],  marker_color=ACCENT2,
-                   text=[f"{c:.0f}%" for c in paired["Change"]], textposition="outside"),
-        ])
-        fig.update_layout(barmode="group", template=T, height=420,
-                          yaxis_title="Median Headcount (log scale)", xaxis_tickangle=-30,
-                          legend=dict(orientation="h", y=1.08))
-        fig.update_yaxes(type="log", dtick=1)
-        st.plotly_chart(fig, use_container_width=True)
-        st.caption("Industries with at least 10 companies reporting both sizes. Label = median % change in headcount.")
-        insight(
-            "Hardware firms are by far the largest (median 20,000 staff) but shrink only about 15%. "
-            "Software Development shows the deepest proportional contraction (median about 75%), "
-            "while most other industries cluster between 10% and 25%."
-        )
+        if paired.empty:
+            st.info("No industry in your current filter has 10 or more companies reporting "
+                    "headcount before and after. Widen the sidebar filters to see this chart.")
+        else:
+            fig = go.Figure([
+                go.Bar(name="Before", x=paired["Industry"], y=paired["Size_Before"], marker_color=ACCENT),
+                go.Bar(name="After",  x=paired["Industry"], y=paired["Size_After"],  marker_color=ACCENT2,
+                       text=[f"{c:.0f}%" for c in paired["Change"]], textposition="outside"),
+            ])
+            fig.update_layout(barmode="group", template=T, height=420,
+                              yaxis_title="Median Headcount (log scale)", xaxis_tickangle=-30,
+                              legend=dict(orientation="h", y=1.08))
+            fig.update_yaxes(type="log", dtick=1)
+            st.plotly_chart(fig, use_container_width=True)
+            st.caption("Industries with at least 10 companies reporting both sizes. Label = median % change in headcount.")
+            # Text worked out from whatever the chart is showing right now
+            big  = paired.iloc[0]
+            deep = paired.loc[paired["Change"].idxmin()]
+            if len(paired) == 1:
+                text = (f"Only <b>{big['Industry']}</b> has enough data in this filter: its median company "
+                        f"went from {big['Size_Before']:,.0f} to {big['Size_After']:,.0f} staff "
+                        f"({big['Change']:.0f}%).")
+            else:
+                text = (f"<b>{big['Industry']}</b> firms are the largest here (median {big['Size_Before']:,.0f} staff) "
+                        f"and change by {big['Change']:.0f}%. <b>{deep['Industry']}</b> shows the deepest "
+                        f"proportional contraction ({deep['Change']:.0f}%), and the typical industry "
+                        f"changes by {paired['Change'].median():.0f}%.")
+            insight(text, live=True)
 
     # ══ MULTIVARIATE ══════════════════════════════════════════════════════════
     with tab3:
@@ -871,11 +905,16 @@ def page_research():
             st.markdown("**Capital Raised vs % Workforce Cut**")
             d  = clean_stage(df).dropna(subset=["Money_Raised","Percentage"])
             d  = d[d["Money_Raised"] > 0]
+            stage_order = ["Seed", "Series A", "Series B", "Series C", "Series D", "Series E",
+                           "Series F", "Series G", "Series H", "Series I", "Series J",
+                           "Private Equity", "Post-IPO", "Acquired", "Subsidiary"]
             fig= px.scatter(d, x="Money_Raised", y="Percentage", color="Stage",
                             hover_name="Company", log_x=True, template=T,
                             color_discrete_sequence=COL,
+                            category_orders={"Stage": stage_order},
                             labels={"Money_Raised":"Capital Raised ($M, log)","Percentage":"% Workforce Cut"})
-            fig.update_layout(height=380)
+            # Legend moved under the chart so all stages fit
+            fig.update_layout(height=470, legend=dict(orientation="h", y=-0.28, x=0, title_text=""))
             st.plotly_chart(fig, use_container_width=True)
 
         with col2:
@@ -970,7 +1009,8 @@ def page_research():
         usa_n  = usa_lo[usa_lo["Country"]=="USA"]["Laid_Off"].sum()
         wld_n  = usa_lo["Laid_Off"].sum()
         st.metric("USA share of global displaced", f"{usa_n/wld_n*100:.1f}%",
-                  f"{usa_n:,.0f} of {wld_n:,.0f} workers")
+                  f"{usa_n:,.0f} of {wld_n:,.0f} workers",
+                  delta_color="off", delta_arrow="off")
 
         conclusion(
             "The 2022–2023 acceleration is visible across all continents simultaneously — "
@@ -999,26 +1039,56 @@ def page_global():
         st.caption("Bubble size = employees displaced  |  Colour = industry  |  Hover for company details")
 
         d = clean_industry(df).dropna(subset=["Laid_Off","latitude","longitude"])
-        d = d[d["Laid_Off"] > 0]
+        d = d[d["Laid_Off"] > 0].copy()
 
-        yr = st.select_slider("Year range:", options=list(range(2020,2026)), value=(2020,2025))
-        d_map = d[d["Year"].between(yr[0], yr[1])]
+        # The map's own year slider only offers years inside the sidebar's year range
+        years = list(range(year_range[0], year_range[1] + 1))
+        if len(years) > 1:
+            yr = st.select_slider("Year range:", options=years, value=(years[0], years[-1]))
+        else:
+            yr = (years[0], years[0])
+        d_map = d[d["Year"].between(yr[0], yr[1])].copy()
+
+        # Colour only the 8 biggest named industries (by total displaced in the whole
+        # dataset) and group the rest, including the dataset's own "Other" label, so every colour means one industry and stays the same
+        # whatever filters you choose.
+        top8 = (clean_industry(df_full).query("Industry != 'Other'")
+                .groupby("Industry")["Laid_Off"].sum().nlargest(8).index.tolist())
+        d_map["Industry group"] = d_map["Industry"].where(d_map["Industry"].isin(top8), "Other industries")
+        group_order  = top8 + ["Other industries"]
+        group_colors = dict(zip(top8, COL[:8]))
+        group_colors["Other industries"] = P["muted"]
+
+        # Draw big bubbles first so the small ones on top can still be hovered
+        d_map = d_map.sort_values("Laid_Off", ascending=False)
+        d_map["Stage shown"] = d_map["Stage"].fillna("Unknown")
 
         fig = px.scatter_geo(
             d_map, lat="latitude", lon="longitude",
-            size="Laid_Off", color="Industry",
-            hover_name="Company",
-            hover_data={"Country":True,"Laid_Off":":,","Year":True,"Stage":True,
-                        "latitude":False,"longitude":False},
-            size_max=35, color_discrete_sequence=COL,
-            projection="natural earth", template=T
+            size="Laid_Off", color="Industry group",
+            category_orders={"Industry group": group_order},
+            color_discrete_map=group_colors,
+            custom_data=["Company", "Industry", "Country", "Laid_Off", "Year", "Stage shown"],
+            size_max=38, projection="natural earth", template=T,
+        )
+        fig.update_traces(
+            marker=dict(opacity=0.75, line=dict(width=0.6, color=P["bg"])),
+            hovertemplate=("<b>%{customdata[0]}</b><br>%{customdata[1]} · %{customdata[2]}<br>"
+                           "%{customdata[3]:,} laid off in %{customdata[4]}<br>"
+                           "Stage: %{customdata[5]}<extra></extra>"),
         )
         fig.update_layout(
-            height=560,
-            geo=dict(showframe=False, showcoastlines=True, showland=True, showocean=True)
+            height=600, margin=dict(l=0, r=0, t=10, b=0),
+            legend=dict(orientation="h", y=-0.02, x=0, title_text="", font=dict(size=11)),
+            geo=dict(showframe=False, showcoastlines=True, showland=True, showocean=True,
+                     showcountries=True, countrywidth=0.4,
+                     landcolor=P["surface2"] if P["base"] == "dark" else "#DCE3EC",
+                     lataxis=dict(range=[-55, 82])),   # trims Antarctica so the map is bigger
         )
         st.plotly_chart(fig, use_container_width=True)
-        st.caption(f"Showing {len(d_map):,} events for {yr[0]}–{yr[1]}")
+        st.caption(f"Showing {len(d_map):,} events for {yr[0]}–{yr[1]}. "
+                   "Bubbles sit on each company's headquarters city. "
+                   "Events with no recorded location or headcount are left out.")
 
         # Top 10 countries bar beneath map
         ctry = d_map.groupby("Country")["Laid_Off"].sum().nlargest(10).reset_index()
@@ -1307,6 +1377,12 @@ def page_company():
                          "Size_Before","Size_After","Country"] if c in cdata.columns]
     tbl = cdata[show].copy()
     tbl["Date_layoffs"] = tbl["Date_layoffs"].dt.strftime("%d %b %Y")
+    # Show tidy numbers, and a dash instead of "None" where a value is missing
+    for col in ["Laid_Off", "Money_Raised", "Size_Before", "Size_After"]:
+        if col in tbl.columns:
+            tbl[col] = tbl[col].map(lambda v: f"{v:,.0f}" if pd.notna(v) else "–")
+    if "Percentage" in tbl.columns:
+        tbl["Percentage"] = tbl["Percentage"].map(lambda v: f"{v:g}%" if pd.notna(v) else "–")
     st.dataframe(
         tbl.rename(columns={
             "Date_layoffs":"Date","Laid_Off":"Laid Off",
