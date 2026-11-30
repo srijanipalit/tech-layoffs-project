@@ -1,0 +1,45 @@
+# Agent/IDE config folders
+.agents/
+.claude/
+
+# R
+.RData
+.Rhistory
+*.Rmd
+*.R
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables
+.env
+.env.local
+
+# Streamlit
+.streamlit/secrets.toml
+
+# ML model files (large — store separately if needed)
+*.pkl
+*.joblib
+
+# Logs
+*.log
