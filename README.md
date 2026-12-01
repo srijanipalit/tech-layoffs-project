@@ -2,7 +2,7 @@
 
 An interactive Streamlit dashboard analysing **2,412 corporate layoff events** across **49 countries** from March 2020 to December 2025, built for the Data Visualisation course at CMI.
 
-**Live Dashboard:** [<your-streamlit-url>](https://<your-streamlit-url>) *(paste your updated Streamlit URL here)*
+**Live Dashboard:** https://tech-layoffs-dashboard-sp.streamlit.app
 
 ---
 
