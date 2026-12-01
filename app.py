@@ -12,7 +12,7 @@ from scipy import stats
 
 # ── Page config (must be the very first Streamlit call) ────────────────────────
 st.set_page_config(
-    page_title="Tech Layoffs 2020–2025",
+    page_title="Tech Layoffs Dashboard",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -641,7 +641,7 @@ def sector_card(sector, data_all):
 
 
 def page_overview():
-    st.title("Tech Layoffs, 2020 to 2025")
+    st.title("Technology Sector Workforce Retrenchment, 2020–2025")
     st.markdown(
         f"This dashboard looks at **{len(df_full):,} layoff announcements** made by tech companies between "
         f"March 2020 and December 2025, across {df_full['Country'].nunique()} countries. "

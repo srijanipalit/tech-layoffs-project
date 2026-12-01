@@ -1,22 +1,8 @@
-# Tech Layoffs 2020–2025: Visual Analysis Dashboard
+# Technology Sector Workforce Retrenchment, 2020–2025
 
-An interactive Streamlit dashboard analysing corporate layoff events across the global technology sector from March 2020 to early 2025. Built as component 2 for visualisation course @CMI
+An interactive Streamlit dashboard analysing **2,412 corporate layoff events** across **49 countries** from March 2020 to December 2025, built for the Data Visualisation course at CMI.
 
----
-
-## About
-
-This project visualises **2,412 layoff events** affecting **746,809 workers** across the technology industry over five years, covering four distinct macroeconomic phases:
-
-- **COVID** (2020) — pandemic-driven uncertainty
-- **ZIRP** (2021) — zero-interest-rate suppression of layoffs
-- **Rate-Hike Reckoning** (2022–23) — Federal Reserve tightening triggers mass corrections
-- **AI Restructuring** (2024–25) — automation-driven workforce realignment
-
-### Research Questions
-1. Does funding stage (maturity) insulate firms from severe workforce cuts?
-2. Does the amount of capital raised protect companies from large-scale layoffs?
-3. Are layoff shockwaves geographically synchronous, or do regional patterns diverge?
+**Live Dashboard:** [<your-streamlit-url>](https://<your-streamlit-url>) *(paste your updated Streamlit URL here)*
 
 ---
 
@@ -24,20 +10,22 @@ This project visualises **2,412 layoff events** affecting **746,809 workers** ac
 
 | Page | Contents |
 |---|---|
-| Overview | KPI cards, monthly timeline with phase annotations, industry treemap |
-| Data Analysis | Univariate, bivariate, and multivariate interactive charts (12 total) |
-| Research Insights | Charts and conclusions for each of the 3 research questions |
-| Global View | Interactive world map, country deep-dive with dropdown |
-| Company Explorer | Per-company KPIs, charts, industry comparison, and peer leaderboard |
+| Overview | Headline KPIs, monthly timeline (`T1`) with macro phases and key-date markers, centred annual summary table (`T2`), and clickable industry treemap (`T3`) with a live sector close-up card |
+| EDA | Plain-language terms guide plus interactive charts across Univariate (`U1–U4`), Bivariate (`B1–B4`), and Multivariate (`M1–M4`) tabs, each with a "How to read this chart" card and filter-aware takeaways |
+| Research Questions | Three interactive question cards (`RQ1` maturity vs cut size, `RQ2` funding raised & within-stage correlation, `RQ3` continent peak-scaled timing) with step-by-step charts, evidence trails, and Next/Previous navigation |
+| Global View | Interactive world bubble map (`G1`) grouped by top 8 industries, Top 10 countries bar chart (`G2`), and Country Deep-Dive (`G3`) with donut breakdown and top company rankings |
+| Company Profiles | Company search with per-round displacement, % cut, headcount before/after, industry average comparison, formatted event history table, and default multi-metric leaderboards |
+
+*Global sidebar filters (year range, industries, funding stages) apply across **EDA**, **Research Questions**, and **Global View**, and the dashboard automatically adapts between **Midnight** (dark) and **Daylight** (light) themes via Streamlit's Light/Dark setting.*
 
 ---
 
 ## Tech Stack
 
-- **Python 3.x**
-- **Streamlit** — dashboard framework
-- **Plotly** — interactive charts
-- **pandas / numpy / scipy** — data processing and statistics
+- **Python 3**
+- **Streamlit** — multi-page dashboard UI, interactive chart selections, and Light/Dark theme sync
+- **Plotly** — interactive charts, treemap, parallel coordinates, and geographic bubble map
+- **pandas / numpy / scipy** — data cleaning, aggregation, and statistical testing
 
 ---
 
@@ -45,7 +33,7 @@ This project visualises **2,412 layoff events** affecting **746,809 workers** ac
 
 1. Clone the repository:
 
-       git clone https://github.com/YOUR_USERNAME/tech-layoffs-project.git
+       git clone https://github.com/srijanipalit/tech-layoffs-project.git
        cd tech-layoffs-project
 
 2. Create and activate a virtual environment:
@@ -67,21 +55,8 @@ This project visualises **2,412 layoff events** affecting **746,809 workers** ac
 
 ## Dataset
 
-`tech_layoffs_til_2025.csv` — sourced from public layoff tracking data. Contains one row per layoff event with columns for company, location, industry, funding stage, capital raised, workforce size before and after, and number and percentage of employees cut.
+`tech_layoffs_til_2025.csv` — sourced from Kaggle (compiled from `layoffs.fyi` and `peerlist.io/layoffs-tracker`). Covers March 2020 to December 2025 with fields for company, headquarters location (`latitude`/`longitude`), country, continent, industry, funding stage, capital raised (`$M`), headcount before/after layoffs, and number and percentage of employees laid off.
 
 ---
 
-## Project Structure
-
-    tech-layoffs-project/
-    ├── app.py                                   ← Streamlit dashboard
-    ├── requirements.txt                         ← Python dependencies
-    ├── tech_layoffs_til_2025.csv                ← Main dataset
-    ├── layoffs_location_with_coordinates.csv    ← Dataset with lat/lon for maps
-    ├── VISU_Component1.pdf                      ← Submitted project proposal
-    ├── plots/                                   ← 12 static EDA plots (PNG)
-    └── README.md
-
----
-
-*Data Visualisation, Semester 1*
+*Data Visualisation, Semester 1 · Srijani Palit*
